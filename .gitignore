@@ -1,0 +1,14 @@
+node_modules
+dist
+.npm-cache
+*.tsbuildinfo
+*.local
+.DS_Store
+.env
+.env.*
+
+# Local paper library: titles, notes, categories, PDFs. Do not publish.
+data/*
+!data/.gitkeep
+!data/README.md
+*.pdf

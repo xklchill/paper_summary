@@ -141,7 +141,22 @@ label {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.header-search {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex: 1 1 220px;
+  min-width: 0;
+  max-width: 420px;
+}
+
+.header-search input {
+  flex: 1;
+  min-width: 0;
 }
 
 .brand {
@@ -528,6 +543,18 @@ label {
   margin-bottom: 1.25rem;
 }
 
+.field-block-oneliner {
+  padding: 0.85rem 0.95rem;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--line));
+  background: color-mix(in srgb, var(--accent) 6%, #fff);
+}
+
+.field-block-oneliner .field-body {
+  font-size: 1.05rem;
+  font-weight: 500;
+}
+
 .field-body {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -635,6 +662,7 @@ body:has(.paper-text-dialog[open]) {
 }
 
 .pdf-viewer {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 0.65rem;
@@ -657,6 +685,10 @@ body:has(.paper-text-dialog[open]) {
   flex: 1;
   max-height: none;
   min-height: 0;
+}
+
+.pdf-canvas-wrap.is-over-highlight {
+  cursor: pointer;
 }
 
 .pdf-toolbar {
@@ -722,7 +754,7 @@ body:has(.paper-text-dialog[open]) {
 
 .pdf-page canvas {
   display: block;
-  max-width: 100%;
+  max-width: none;
   height: auto;
 }
 
@@ -730,12 +762,194 @@ body:has(.paper-text-dialog[open]) {
   position: absolute;
   top: 0.35rem;
   right: 0.45rem;
-  z-index: 1;
+  z-index: 3;
   font-size: 0.75rem;
   color: var(--ink-muted);
   background: rgba(255, 255, 255, 0.88);
   padding: 0.1rem 0.4rem;
   border-radius: 4px;
+  pointer-events: none;
+}
+
+.pdf-highlight-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.pdf-highlight-mark {
+  position: absolute;
+  border-radius: 2px;
+  mix-blend-mode: multiply;
+}
+
+.pdf-highlight-mark.is-active {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.textLayer {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  line-height: 1;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  opacity: 1;
+}
+
+.textLayer span,
+.textLayer br {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+}
+
+.textLayer span::selection,
+.textLayer ::selection {
+  background: rgba(15, 107, 92, 0.28);
+}
+
+.pdf-hint {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--ink-muted);
+}
+
+.pdf-highlight-popover {
+  position: absolute;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.45rem 0.55rem;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(20, 28, 24, 0.16);
+}
+
+.pdf-highlight-popover-page {
+  font-size: 0.85rem;
+  color: var(--ink-muted);
+  margin-right: 0.15rem;
+}
+
+.pdf-highlight-tooltip {
+  position: fixed;
+  z-index: 80;
+  width: min(300px, calc(100vw - 24px));
+  padding: 0.7rem 0.8rem;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 10px 28px rgba(20, 28, 24, 0.18);
+  pointer-events: none;
+}
+
+.pdf-highlight-tooltip-page {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+  margin-bottom: 0.35rem;
+}
+
+.pdf-highlight-tooltip-quote,
+.pdf-highlight-tooltip-note,
+.pdf-highlight-tooltip-empty,
+.pdf-highlight-tooltip-hint {
+  margin: 0;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+.pdf-highlight-tooltip-quote {
+  padding: 0.35rem 0.5rem;
+  border-left: 3px solid rgba(250, 204, 21, 0.95);
+  background: rgba(250, 204, 21, 0.14);
+}
+
+.pdf-highlight-tooltip-note {
+  margin-top: 0.45rem;
+  color: var(--ink);
+}
+
+.pdf-highlight-tooltip-empty {
+  margin-top: 0.45rem;
+  color: var(--ink-muted);
+}
+
+.pdf-highlight-tooltip-hint {
+  margin-top: 0.5rem;
+  font-size: 0.8rem;
+  color: var(--accent);
+}
+
+.pdf-excerpt-editor {
+  position: absolute;
+  right: 0.75rem;
+  top: 3.6rem;
+  z-index: 70;
+  width: min(340px, calc(100% - 1.5rem));
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding: 0.85rem 0.9rem;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 12px 36px rgba(20, 28, 24, 0.18);
+}
+
+.pdf-excerpt-editor.is-expanded {
+  position: fixed;
+  right: 1rem;
+  top: 4.5rem;
+  width: min(360px, calc(100vw - 2rem));
+  max-height: calc(100vh - 5.5rem);
+  overflow: auto;
+}
+
+.pdf-excerpt-editor-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.pdf-excerpt-editor-quote {
+  margin: 0;
+  padding: 0.45rem 0.6rem;
+  border-left: 3px solid rgba(250, 204, 21, 0.95);
+  background: rgba(250, 204, 21, 0.14);
+  font-size: 0.92rem;
+  overflow-wrap: anywhere;
+  max-height: 9rem;
+  overflow: auto;
+}
+
+.pdf-excerpt-editor-label {
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.pdf-excerpt-editor textarea {
+  width: 100%;
+  resize: vertical;
+  min-height: 6rem;
+}
+
+.pdf-excerpt-editor-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
 }
 
 .pdf-canvas-wrap canvas {
@@ -755,6 +969,93 @@ body:has(.paper-text-dialog[open]) {
   background: #f7f8f6;
   padding: 1.5rem;
   text-align: center;
+}
+
+.highlight-panel {
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+}
+
+.highlight-panel-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.65rem;
+}
+
+.highlight-panel-header h2 {
+  margin: 0;
+}
+
+.highlight-empty {
+  margin: 0;
+}
+
+.highlight-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  max-height: min(42vh, 420px);
+  overflow: auto;
+}
+
+.highlight-item {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fbfcfb;
+  padding: 0.7rem 0.8rem;
+}
+
+.highlight-item.is-active {
+  border-color: var(--accent);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.highlight-item-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+  margin-bottom: 0.35rem;
+}
+
+.highlight-page {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+
+.highlight-quote {
+  margin: 0;
+  padding: 0.35rem 0.55rem;
+  border-left: 3px solid rgba(250, 204, 21, 0.9);
+  background: rgba(250, 204, 21, 0.12);
+  font-size: 0.92rem;
+  overflow-wrap: anywhere;
+}
+
+.highlight-note {
+  margin: 0.45rem 0 0;
+  font-size: 0.9rem;
+  color: var(--ink);
+}
+
+.highlight-note-edit {
+  margin-top: 0.55rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.highlight-note-edit textarea {
+  width: 100%;
+  resize: vertical;
 }
 
 .modal-backdrop {
@@ -876,6 +1177,105 @@ body:has(.paper-text-dialog[open]) {
   text-align: center;
   padding: 2rem;
   gap: 0.5rem;
+}
+
+.search-page-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1.25rem;
+  max-width: 720px;
+  align-items: center;
+}
+
+.search-page-form input {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.search-page-form select {
+  flex: 0 0 auto;
+  min-width: 8.5rem;
+}
+
+.search-result-count {
+  margin: 0 0 0.85rem;
+  color: var(--ink-muted);
+  font-size: 0.92rem;
+}
+
+.search-result-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.search-result-item {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg-elevated);
+  padding: 0.9rem 1rem;
+}
+
+.search-result-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.4rem 1rem;
+  margin-bottom: 0.55rem;
+}
+
+.search-result-title {
+  font-family: var(--font-display);
+  font-weight: 650;
+  font-size: 1.05rem;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.search-result-title:hover {
+  color: var(--accent);
+}
+
+.search-match-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.search-match-link {
+  display: grid;
+  grid-template-columns: 6.5rem 1fr;
+  gap: 0.55rem;
+  align-items: start;
+  padding: 0.4rem 0.5rem;
+  border-radius: 8px;
+  text-decoration: none;
+  color: inherit;
+  background: #f7f9f7;
+}
+
+.search-match-link:hover {
+  background: #eef4ef;
+}
+
+.search-match-label {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.search-match-snippet {
+  font-size: 0.9rem;
+  color: var(--ink);
+  overflow-wrap: anywhere;
 }
 
 @media (max-width: 900px) {

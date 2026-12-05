@@ -1,5 +1,6 @@
 import type { Plugin, Connect } from 'vite';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { parseSearchScope, type PdfHighlight } from '../src/types/index';
 import * as store from './dataStore';
 
 type JsonBody = Record<string, unknown>;
@@ -109,6 +110,19 @@ async function handleApi(
       return true;
     }
 
+    if (method === 'GET' && urlPath === '/api/papers/search') {
+      const u = new URL(req.url ?? '', 'http://localhost');
+      sendJson(
+        res,
+        200,
+        await store.searchPapers(
+          u.searchParams.get('q') ?? '',
+          parseSearchScope(u.searchParams.get('scope')),
+        ),
+      );
+      return true;
+    }
+
     if (method === 'GET' && urlPath.startsWith('/api/papers')) {
       const u = new URL(req.url ?? '', 'http://localhost');
       if (u.pathname === '/api/papers') {
@@ -136,6 +150,7 @@ async function handleApi(
         await store.createPaper({
           categoryId: String(body.categoryId ?? ''),
           title: String(body.title ?? ''),
+          oneLiner: body.oneLiner != null ? String(body.oneLiner) : undefined,
           abstract: body.abstract != null ? String(body.abstract) : undefined,
           notes: body.notes != null ? String(body.notes) : undefined,
           question: body.question != null ? String(body.question) : undefined,
@@ -171,6 +186,7 @@ async function handleApi(
             200,
             await store.updatePaper(id, {
               title: body.title != null ? String(body.title) : undefined,
+              oneLiner: body.oneLiner != null ? String(body.oneLiner) : undefined,
               abstract: body.abstract != null ? String(body.abstract) : undefined,
               notes: body.notes != null ? String(body.notes) : undefined,
               question: body.question != null ? String(body.question) : undefined,
@@ -183,6 +199,9 @@ async function handleApi(
                   : body.attachmentId != null
                     ? String(body.attachmentId)
                     : undefined,
+              highlights: Array.isArray(body.highlights)
+                ? (body.highlights as PdfHighlight[])
+                : undefined,
             }),
           );
           return true;

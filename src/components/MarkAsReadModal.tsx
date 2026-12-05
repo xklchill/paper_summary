@@ -31,6 +31,7 @@ export function MarkAsReadModal({
   const [newName, setNewName] = useState('');
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [oneLiner, setOneLiner] = useState('');
   const [summary, setSummary] = useState<Partial<Pick<Paper, 'abstract' | 'notes'>>>({});
   const open = paper !== null;
   const fromReading = isReadingCategory(paper?.categoryId);
@@ -42,6 +43,7 @@ export function MarkAsReadModal({
     setArchiveCategories([]);
     setTargetId('');
     setNewName('');
+    setOneLiner(paper?.oneLiner ?? '');
     setSummary({});
     setBusy(false);
     setLoading(true);
@@ -60,7 +62,7 @@ export function MarkAsReadModal({
       }
     })();
     return () => { active = false; };
-  }, [open, showToast]);
+  }, [open, paper?.oneLiner, showToast]);
 
   const canSubmit = !loading && (mode === 'new'
     ? newName.trim().length > 0
@@ -82,6 +84,7 @@ export function MarkAsReadModal({
       await updatePaper(paper.id, {
         categoryId,
         expectedCategoryId: paper.categoryId,
+        oneLiner: oneLiner.trim(),
         ...(fromReading ? { abstract: '', ...summary } : {}),
       });
       showToast('已移到已读分类', 'success');
@@ -97,7 +100,7 @@ export function MarkAsReadModal({
       open={open}
       title="标记已读并分类"
       onClose={() => { if (!busy) onClose(); }}
-      wide={fromReading}
+      wide
       footer={
         <>
           <button type="button" className="btn" onClick={onClose} disabled={busy}>
@@ -117,6 +120,19 @@ export function MarkAsReadModal({
       <p>
         将「<strong>{paper?.title}</strong>」移到已读分类。
       </p>
+
+      <div className="stack-form">
+        <label htmlFor="mark-read-oneliner">一句话总结（建议填写）</label>
+        <textarea
+          id="mark-read-oneliner"
+          value={oneLiner}
+          onChange={(e) => setOneLiner(e.target.value)}
+          rows={2}
+          maxLength={200}
+          placeholder="用一句话写出这篇对你意味着什么…"
+          disabled={busy}
+        />
+      </div>
 
       <fieldset className="mark-read-mode" disabled={busy || loading}>
         <legend className="sr-only">分类方式</legend>

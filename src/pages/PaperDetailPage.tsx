@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { listCategories } from '@/db/categories';
 import { deletePaper, getPaper, startReading, updatePaper } from '@/db/papers';
 import {
@@ -12,32 +12,46 @@ import {
   isReadingCategory,
   isUnreadCategory,
   isUnreadTreeCategory,
-  QUESTION_ANSWER_FIELDS,
+  ARCHIVE_FIELDS,
+  ARCHIVE_SUMMARY_FIELDS,
   READING_FIELDS,
   SUMMARY_FIELDS,
   type Category,
   type Paper,
   type PaperText,
+  type PdfHighlight,
 } from '@/types';
 import { formatDateTime, formatFileSize } from '@/utils/format';
+import { createId } from '@/utils/id';
 import { useBlobUrl } from '@/hooks/useBlobUrl';
 import { useUnsavedWarning } from '@/hooks/useUnsavedWarning';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { HighlightList } from '@/components/HighlightList';
 import { MarkAsReadModal } from '@/components/MarkAsReadModal';
-import { PdfViewer } from '@/components/PdfViewer';
+import { PdfViewer, type PdfHighlightDraft } from '@/components/PdfViewer';
 import { useToast } from '@/components/Toast';
 
 type Draft = Pick<Paper, 'title' | 'categoryId'> & PaperText;
 
-function createDraft({ title, categoryId, abstract, notes, question, answer }: Paper): Draft {
-  return { title, categoryId, abstract, notes, question, answer };
+function createDraft({
+  title,
+  categoryId,
+  oneLiner,
+  abstract,
+  notes,
+  question,
+  answer,
+}: Paper): Draft {
+  return { title, categoryId, oneLiner, abstract, notes, question, answer };
 }
 
 export function PaperDetailPage() {
   const { paperId = '' } = useParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const { showToast } = useToast();
   const textDialogRef = useRef<HTMLDialogElement>(null);
+  const highlightFromUrl = searchParams.get('highlight');
 
   const [paper, setPaper] = useState<Paper | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -54,6 +68,8 @@ export function PaperDetailPage() {
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [pendingLeave, setPendingLeave] = useState(false);
   const [markReadOpen, setMarkReadOpen] = useState(false);
+  const [activeHighlightId, setActiveHighlightId] = useState<string | null>(null);
+  const [highlightBusy, setHighlightBusy] = useState(false);
 
   const pdfUrl = useBlobUrl(pdfBlob);
 
@@ -62,7 +78,9 @@ export function PaperDetailPage() {
   const isReading = isReadingCategory(paper?.categoryId);
   const writingFields = isReading
     ? READING_FIELDS
-    : isArchived ? [...SUMMARY_FIELDS, ...QUESTION_ANSWER_FIELDS] : SUMMARY_FIELDS;
+    : isArchived
+      ? ARCHIVE_FIELDS
+      : SUMMARY_FIELDS;
   const dirty = Boolean(editing && paper && draft && (
     draft.title !== paper.title ||
     draft.categoryId !== paper.categoryId ||
@@ -141,6 +159,16 @@ export function PaperDetailPage() {
     window.addEventListener('paper-summary:data-changed', refreshFromStorage);
     return () => window.removeEventListener('paper-summary:data-changed', refreshFromStorage);
   }, [dirty]);
+
+  useEffect(() => {
+    if (!paper || !highlightFromUrl || loading) return;
+    const exists = (paper.highlights ?? []).some((h) => h.id === highlightFromUrl);
+    if (!exists) return;
+    setActiveHighlightId(highlightFromUrl);
+    const next = new URLSearchParams(searchParams);
+    next.delete('highlight');
+    setSearchParams(next, { replace: true });
+  }, [paper, highlightFromUrl, loading, searchParams, setSearchParams]);
 
   const startEdit = () => {
     if (!paper) return;
@@ -250,10 +278,11 @@ export function PaperDetailPage() {
     if (!paper?.attachmentId) return;
     try {
       const oldId = paper.attachmentId;
-      const updated = await updatePaper(paper.id, { attachmentId: null });
+      const updated = await updatePaper(paper.id, { attachmentId: null, highlights: [] });
       setPaper(updated);
       setPdfBlob(null);
       setPdfName('');
+      setActiveHighlightId(null);
       try {
         await deleteAttachment(oldId);
       } catch {
@@ -262,6 +291,68 @@ export function PaperDetailPage() {
       showToast('已移除 PDF', 'success');
     } catch (err) {
       showToast(err instanceof Error ? err.message : '移除失败', 'error');
+    }
+  };
+
+  const persistHighlights = async (next: PdfHighlight[]) => {
+    if (!paper) return;
+    setHighlightBusy(true);
+    try {
+      const updated = await updatePaper(paper.id, { highlights: next });
+      setPaper(updated);
+      if (draft) setDraft(createDraft(updated));
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '摘录保存失败', 'error');
+      throw err;
+    } finally {
+      setHighlightBusy(false);
+    }
+  };
+
+  const handleCreateHighlight = async (draftHighlight: PdfHighlightDraft) => {
+    if (!paper) return;
+    const now = Date.now();
+    const highlight: PdfHighlight = {
+      id: createId(),
+      page: draftHighlight.page,
+      text: draftHighlight.text,
+      note: '',
+      rects: draftHighlight.rects,
+      color: draftHighlight.color,
+      createdAt: now,
+      updatedAt: now,
+    };
+    try {
+      await persistHighlights([...(paper.highlights ?? []), highlight]);
+      setActiveHighlightId(highlight.id);
+      showToast('已添加摘录', 'success');
+    } catch {
+      /* toast already shown */
+    }
+  };
+
+  const handleHighlightNote = async (id: string, note: string) => {
+    if (!paper) return;
+    const next = (paper.highlights ?? []).map((h) =>
+      h.id === id ? { ...h, note, updatedAt: Date.now() } : h,
+    );
+    try {
+      await persistHighlights(next);
+      showToast('备注已保存', 'success');
+    } catch {
+      /* toast already shown */
+    }
+  };
+
+  const handleDeleteHighlight = async (id: string) => {
+    if (!paper) return;
+    const next = (paper.highlights ?? []).filter((h) => h.id !== id);
+    try {
+      await persistHighlights(next);
+      if (activeHighlightId === id) setActiveHighlightId(null);
+      showToast('已删除摘录', 'success');
+    } catch {
+      /* toast already shown */
     }
   };
 
@@ -288,7 +379,8 @@ export function PaperDetailPage() {
   const categoryName = paperCategory?.name ?? '未知分类';
   const isUnread = isUnreadCategory(paper.categoryId) || isUnreadTreeCategory(paperCategory);
   const canExpandText = isReading || isArchived;
-  const visibleFields = isArchived && !paper.question && !paper.answer ? SUMMARY_FIELDS : writingFields;
+  const visibleFields =
+    isArchived && !paper.question && !paper.answer ? ARCHIVE_SUMMARY_FIELDS : writingFields;
   let textSaveStatus = `上次保存：${formatDateTime(paper.updatedAt)}`;
   if (saving) {
     textSaveStatus = '保存中…';
@@ -310,7 +402,7 @@ export function PaperDetailPage() {
   );
 
   const writingBlocks = visibleFields.map(({ key, label, empty }) => (
-    <div className="field-block" key={key}>
+    <div className={`field-block${key === 'oneLiner' ? ' field-block-oneliner' : ''}`} key={key}>
       <h2>{label}</h2>
       <p className="field-body">{paper[key] || empty}</p>
     </div>
@@ -324,6 +416,8 @@ export function PaperDetailPage() {
         rows={rows}
         value={draft[key]}
         readOnly={saving}
+        maxLength={key === 'oneLiner' ? 200 : undefined}
+        placeholder={key === 'oneLiner' ? '用一句话写出这篇对你意味着什么…' : undefined}
         onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}
       />
     </Fragment>
@@ -492,10 +586,38 @@ export function PaperDetailPage() {
               ) : null}
             </div>
           </div>
+
+          {paper.attachmentId ? (
+            <HighlightList
+              highlights={paper.highlights ?? []}
+              activeId={activeHighlightId}
+              busy={highlightBusy}
+              onJump={(id) => {
+                if (activeHighlightId === id) {
+                  setActiveHighlightId(null);
+                  queueMicrotask(() => setActiveHighlightId(id));
+                  return;
+                }
+                setActiveHighlightId(id);
+              }}
+              onChangeNote={(id, note) => void handleHighlightNote(id, note)}
+              onDelete={(id) => void handleDeleteHighlight(id)}
+            />
+          ) : null}
         </section>
 
         <section className="paper-pdf" aria-label="PDF 阅读区">
-          <PdfViewer url={pdfUrl} fileName={pdfName || undefined} />
+          <PdfViewer
+            url={pdfUrl}
+            fileName={pdfName || undefined}
+            highlights={paper.highlights ?? []}
+            activeHighlightId={activeHighlightId}
+            busy={highlightBusy}
+            onCreateHighlight={(draftHighlight) => void handleCreateHighlight(draftHighlight)}
+            onUpdateHighlightNote={(id, note) => void handleHighlightNote(id, note)}
+            onDeleteHighlight={(id) => void handleDeleteHighlight(id)}
+            onActiveHighlightChange={setActiveHighlightId}
+          />
         </section>
       </div>
 

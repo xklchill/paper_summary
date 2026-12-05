@@ -1,7 +1,7 @@
-import { Link, Outlet, useLocation } from 'react-router-dom';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { Link, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { exportBackupZip, importBackup, parseBackupZip, previewImport } from '@/db/backup';
-import type { ImportConflictStrategy, ImportPreview } from '@/types';
+import { parseSearchScope, type ImportConflictStrategy, type ImportPreview } from '@/types';
 import { downloadBlob } from '@/utils/format';
 import { getStorageQuota } from '@/utils/storageQuota';
 import { Modal } from './Modal';
@@ -9,8 +9,13 @@ import { useToast } from './Toast';
 
 export function Layout() {
   const location = useLocation();
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { showToast } = useToast();
   const [storageLabel, setStorageLabel] = useState('');
+  const [headerQuery, setHeaderQuery] = useState(() =>
+    location.pathname === '/search' ? (searchParams.get('q') ?? '') : '',
+  );
 
   const [importOpen, setImportOpen] = useState(false);
   const [importFile, setImportFile] = useState<File | null>(null);
@@ -33,6 +38,23 @@ export function Layout() {
   useEffect(() => {
     void refreshQuota();
   }, [location.pathname]);
+
+  useEffect(() => {
+    if (location.pathname === '/search') {
+      setHeaderQuery(searchParams.get('q') ?? '');
+    }
+  }, [location.pathname, searchParams]);
+
+  const submitHeaderSearch = (e: FormEvent) => {
+    e.preventDefault();
+    const next = headerQuery.trim();
+    const params = new URLSearchParams();
+    if (next) params.set('q', next);
+    const scope = parseSearchScope(searchParams.get('scope'));
+    if (scope !== 'all') params.set('scope', scope);
+    const qs = params.toString();
+    navigate(qs ? `/search?${qs}` : '/search');
+  };
 
   const handleExport = async () => {
     setExportBusy(true);
@@ -107,6 +129,21 @@ export function Layout() {
           <Link to="/" className="brand" aria-label="返回分类列表">
             本地论文库
           </Link>
+          <form className="header-search" onSubmit={submitHeaderSearch} role="search">
+            <label className="sr-only" htmlFor="header-global-search">
+              全局搜索笔记
+            </label>
+            <input
+              id="header-global-search"
+              type="search"
+              value={headerQuery}
+              placeholder="搜索标题 / 笔记 / 摘录…"
+              onChange={(e) => setHeaderQuery(e.target.value)}
+            />
+            <button type="submit" className="btn">
+              搜索
+            </button>
+          </form>
           <nav className="header-actions" aria-label="数据管理">
             <button
               type="button"

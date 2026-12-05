@@ -11,6 +11,7 @@ import { CategoriesPage } from '@/pages/CategoriesPage';
 import { CategoryDetailPage } from '@/pages/CategoryDetailPage';
 import { PaperDetailPage } from '@/pages/PaperDetailPage';
 import { ReadCategoriesPage } from '@/pages/ReadCategoriesPage';
+import { SearchPage } from '@/pages/SearchPage';
 
 const router = createBrowserRouter([
   {
@@ -18,6 +19,7 @@ const router = createBrowserRouter([
     element: <Layout />,
     children: [
       { index: true, element: <CategoriesPage /> },
+      { path: 'search', element: <SearchPage /> },
       { path: 'read', element: <ReadCategoriesPage /> },
       { path: 'categories/:categoryId', element: <CategoryDetailPage /> },
       { path: 'papers/:paperId', element: <PaperDetailPage /> },

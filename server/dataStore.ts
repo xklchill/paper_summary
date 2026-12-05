@@ -4,15 +4,24 @@ import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import {
   DATA_VERSION,
+  isArchiveCategory,
+  isUnreadTreeCategory,
   normalizeCategory,
+  normalizeHighlight,
   READING_CATEGORY_ID,
   READING_CATEGORY_NAME,
+  SEARCH_FIELD_LABELS,
   UNREAD_CATEGORY_ID,
   UNREAD_CATEGORY_NAME,
   type Category,
   type Paper,
+  type PaperSearchHit,
   type PaperText,
   type PaperUpdate,
+  type PdfHighlight,
+  type SearchMatch,
+  type SearchMatchField,
+  type SearchScope,
 } from '../src/types/index';
 
 export type { Category, Paper };
@@ -261,7 +270,18 @@ export async function listPapers(): Promise<Paper[]> {
 }
 
 function normalizePaper(paper: Paper): Paper {
-  return { ...paper, question: paper.question ?? '', answer: paper.answer ?? '' };
+  const highlights = Array.isArray(paper.highlights)
+    ? paper.highlights
+        .filter((h): h is PdfHighlight => Boolean(h && typeof h === 'object' && h.id && h.text != null))
+        .map((h) => normalizeHighlight(h))
+    : [];
+  return {
+    ...paper,
+    oneLiner: paper.oneLiner ?? '',
+    question: paper.question ?? '',
+    answer: paper.answer ?? '',
+    highlights,
+  };
 }
 
 async function savePapers(items: Paper[]): Promise<void> {
@@ -299,6 +319,86 @@ export async function listPapersByCategory(
   return papers;
 }
 
+function makeSnippet(text: string, query: string, radius = 42): string {
+  const source = text.replace(/\s+/g, ' ').trim();
+  if (!source) return '';
+  const lower = source.toLowerCase();
+  const idx = lower.indexOf(query);
+  if (idx < 0) return source.slice(0, radius * 2);
+  const start = Math.max(0, idx - radius);
+  const end = Math.min(source.length, idx + query.length + radius);
+  const prefix = start > 0 ? '…' : '';
+  const suffix = end < source.length ? '…' : '';
+  return `${prefix}${source.slice(start, end)}${suffix}`;
+}
+
+function pushMatch(
+  matches: SearchMatch[],
+  field: SearchMatchField,
+  text: string,
+  query: string,
+  highlightId?: string,
+): void {
+  if (!text.toLowerCase().includes(query)) return;
+  matches.push({
+    field,
+    label: SEARCH_FIELD_LABELS[field],
+    snippet: makeSnippet(text, query),
+    ...(highlightId ? { highlightId } : {}),
+  });
+}
+
+/** Search title, notes, Q&A, and PDF excerpts. Never includes 在读 papers. */
+export async function searchPapers(
+  rawQuery: string,
+  scope: SearchScope = 'all',
+): Promise<PaperSearchHit[]> {
+  const query = rawQuery.trim().toLowerCase();
+  if (!query) return [];
+
+  const [papers, categories] = await Promise.all([listPapers(), listCategories()]);
+  const categoryById = new Map(categories.map((c) => [c.id, c]));
+  const hits: PaperSearchHit[] = [];
+
+  for (const paper of papers) {
+    if (paper.categoryId === READING_CATEGORY_ID) continue;
+
+    const category = categoryById.get(paper.categoryId);
+    const inUnread = isUnreadTreeCategory(category);
+    const inRead = category ? isArchiveCategory(category) : false;
+    if (scope === 'unread' && !inUnread) continue;
+    if (scope === 'read' && !inRead) continue;
+    if (scope === 'all' && !inUnread && !inRead) continue;
+
+    const matches: SearchMatch[] = [];
+    pushMatch(matches, 'title', paper.title, query);
+    pushMatch(matches, 'oneLiner', paper.oneLiner, query);
+    pushMatch(matches, 'abstract', paper.abstract, query);
+    pushMatch(matches, 'notes', paper.notes, query);
+    pushMatch(matches, 'question', paper.question, query);
+    pushMatch(matches, 'answer', paper.answer, query);
+    for (const highlight of paper.highlights ?? []) {
+      pushMatch(matches, 'highlightText', highlight.text, query, highlight.id);
+      pushMatch(matches, 'highlightNote', highlight.note, query, highlight.id);
+    }
+    if (matches.length === 0) continue;
+    hits.push({
+      paperId: paper.id,
+      title: paper.title,
+      categoryId: paper.categoryId,
+      categoryName: category?.name ?? '未知分类',
+      updatedAt: paper.updatedAt,
+      matches,
+    });
+  }
+
+  hits.sort((a, b) => {
+    if (b.matches.length !== a.matches.length) return b.matches.length - a.matches.length;
+    return b.updatedAt - a.updatedAt;
+  });
+  return hits;
+}
+
 export async function createPaper(input: Partial<PaperText> & {
   categoryId: string;
   title: string;
@@ -311,11 +411,13 @@ export async function createPaper(input: Partial<PaperText> & {
     id: randomUUID(),
     categoryId: input.categoryId,
     title,
+    oneLiner: input.oneLiner?.trim() ?? '',
     abstract: input.abstract?.trim() ?? '',
     notes: input.notes?.trim() ?? '',
     question: input.question?.trim() ?? '',
     answer: input.answer?.trim() ?? '',
     attachmentId: input.attachmentId ?? null,
+    highlights: [],
     createdAt: now,
     updatedAt: now,
     version: DATA_VERSION,
@@ -347,15 +449,26 @@ export async function updatePaper(
     const title = patch.title?.trim();
     if (title === '') throw new Error('论文标题不能为空');
 
+    const nextAttachmentId =
+      patch.attachmentId === undefined ? current.attachmentId : patch.attachmentId;
+    let highlights = current.highlights ?? [];
+    if (patch.highlights !== undefined) {
+      highlights = patch.highlights.map((h) => normalizeHighlight(h));
+    } else if (nextAttachmentId == null && current.attachmentId != null) {
+      highlights = [];
+    }
+
     const updated: Paper = {
       ...current,
       title: title ?? current.title,
+      oneLiner: patch.oneLiner ?? current.oneLiner ?? '',
       abstract: patch.abstract ?? current.abstract,
       notes: patch.notes ?? current.notes,
       question: patch.question ?? current.question,
       answer: patch.answer ?? current.answer,
       categoryId,
-      attachmentId: patch.attachmentId === undefined ? current.attachmentId : patch.attachmentId,
+      attachmentId: nextAttachmentId,
+      highlights,
       updatedAt: Date.now(),
       version: DATA_VERSION,
     };

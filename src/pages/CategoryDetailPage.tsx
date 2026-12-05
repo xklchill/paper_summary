@@ -51,7 +51,13 @@ export function CategoryDetailPage() {
 
   const [createOpen, setCreateOpen] = useState(false);
   const [title, setTitle] = useState('');
-  const [writing, setWriting] = useState({ abstract: '', notes: '', question: '', answer: '' });
+  const [writing, setWriting] = useState({
+    oneLiner: '',
+    abstract: '',
+    notes: '',
+    question: '',
+    answer: '',
+  });
   const [pdfFile, setPdfFile] = useState<File | null>(null);
   const [batchFiles, setBatchFiles] = useState<File[]>([]);
   const [saving, setSaving] = useState(false);
@@ -72,7 +78,6 @@ export function CategoryDetailPage() {
   const isUnreadBranch = isUnreadTreeCategory(category);
   const isReading = isReadingCategory(categoryId);
   const writingFields = isReading ? READING_FIELDS : SUMMARY_FIELDS;
-  const snippetField = isReading ? 'question' : 'abstract';
 
   const subcategories = useMemo(
     () =>
@@ -127,7 +132,7 @@ export function CategoryDetailPage() {
   const resetCreate = () => {
     setCreateOpen(false);
     setTitle('');
-    setWriting({ abstract: '', notes: '', question: '', answer: '' });
+    setWriting({ oneLiner: '', abstract: '', notes: '', question: '', answer: '' });
     setPdfFile(null);
     setBatchFiles([]);
     setSaving(false);
@@ -475,9 +480,14 @@ export function CategoryDetailPage() {
                   {paper.attachmentId ? '含 PDF · ' : ''}
                   修改于 {formatDateTime(paper.updatedAt)}
                 </span>
-                {paper[snippetField] ? (
-                  <span className="paper-snippet">{paper[snippetField].slice(0, 120)}</span>
-                ) : null}
+                {(() => {
+                  const snippet = isReading
+                    ? paper.question
+                    : paper.oneLiner || paper.abstract;
+                  return snippet ? (
+                    <span className="paper-snippet">{snippet.slice(0, 120)}</span>
+                  ) : null;
+                })()}
               </Link>
               {isUnreadBranch || isReading ? (
                 <div className="row-actions">
@@ -584,14 +594,18 @@ export function CategoryDetailPage() {
               required
               autoFocus
             />
-            {writingFields.map(({ key, label }) => (
+            {writingFields.map(({ key, label, rows }) => (
               <div className="stack-form" key={key}>
                 <label htmlFor={`new-paper-${key}`}>{label}</label>
                 <textarea
                   id={`new-paper-${key}`}
                   value={writing[key]}
                   onChange={(e) => setWriting({ ...writing, [key]: e.target.value })}
-                  rows={4}
+                  rows={key === 'oneLiner' ? 2 : rows ?? 4}
+                  maxLength={key === 'oneLiner' ? 200 : undefined}
+                  placeholder={
+                    key === 'oneLiner' ? '用一句话写出这篇对你意味着什么…' : undefined
+                  }
                 />
               </div>
             ))}

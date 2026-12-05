@@ -1,5 +1,23 @@
-import { READING_CATEGORY_ID, type Paper, type PaperText, type PaperUpdate, type SortMode } from '@/types';
+import {
+  READING_CATEGORY_ID,
+  type Paper,
+  type PaperSearchHit,
+  type PaperText,
+  type PaperUpdate,
+  type SearchScope,
+  type SortMode,
+} from '@/types';
 import { apiJson, apiOk } from './api';
+
+export async function searchPapers(
+  query: string,
+  scope: SearchScope = 'all',
+): Promise<PaperSearchHit[]> {
+  const q = query.trim();
+  if (!q) return [];
+  const params = new URLSearchParams({ q, scope });
+  return apiJson<PaperSearchHit[]>(`/api/papers/search?${params.toString()}`);
+}
 
 export async function listPapersByCategory(
   categoryId: string,

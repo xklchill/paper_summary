@@ -311,7 +311,7 @@ export function localDataPlugin(): Plugin {
       await store.ensureDataStore();
       server.middlewares.use(middleware);
       server.config.logger.info(
-        `[local-data] 数据目录: ${store.DATA_DIR}`,
+        `[local-data] 数据目录: ${store.DATA_DIR_LABEL}`,
       );
     },
     async configurePreviewServer(server) {

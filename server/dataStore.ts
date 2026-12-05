@@ -35,6 +35,8 @@ export type AttachmentRecord = AttachmentMeta & { data: Buffer };
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const DATA_DIR = path.join(rootDir, 'data');
+/** Path shown in the UI and logs. Absolute machine paths stay internal. */
+export const DATA_DIR_LABEL = 'data';
 const CATEGORIES_FILE = path.join(DATA_DIR, 'categories.json');
 const PAPERS_FILE = path.join(DATA_DIR, 'papers.json');
 const META_FILE = path.join(DATA_DIR, 'meta.json');
@@ -126,7 +128,7 @@ export async function getMeta(): Promise<{ dataVersion: number; storagePath: str
   const meta = await readJsonFile<{ dataVersion?: number }>(META_FILE, {});
   return {
     dataVersion: meta.dataVersion ?? DATA_VERSION,
-    storagePath: DATA_DIR,
+    storagePath: DATA_DIR_LABEL,
   };
 }
 
@@ -564,5 +566,5 @@ export async function getStorageStats(): Promise<{
   }
 
   await walk(DATA_DIR);
-  return { storagePath: DATA_DIR, usageBytes };
+  return { storagePath: DATA_DIR_LABEL, usageBytes };
 }

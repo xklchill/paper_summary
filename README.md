@@ -5,11 +5,11 @@
 ## 数据位置
 
 ```
-G:\Code\paper_summary\data\
+data/
   categories.json
   papers.json
   meta.json
-  attachments\
+  attachments/
     {id}.json
     {id}.pdf
 ```
